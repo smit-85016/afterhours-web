@@ -1,0 +1,97 @@
+/* THE AFTERHOURS CORE — Futuristic Orbital Energy Core Styles */
+
+@keyframes orbital-spin-slow-cw {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes orbital-spin-reverse-mid {
+  0% {
+    transform: rotate(360deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes orbital-spin-inner-cw {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes core-breathe-subtle {
+  0%, 100% {
+    transform: scale(1);
+    filter: drop-shadow(0 0 25px rgba(232, 62, 202, 0.4)) drop-shadow(0 0 50px rgba(139, 92, 246, 0.3));
+  }
+  50% {
+    transform: scale(1.035);
+    filter: drop-shadow(0 0 35px rgba(232, 62, 202, 0.6)) drop-shadow(0 0 65px rgba(168, 85, 247, 0.45));
+  }
+}
+
+@keyframes satellite-beacon-ping {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.6);
+    opacity: 0.4;
+  }
+}
+
+/* Layered 3D Perspective Container */
+.orbital-3d-stage {
+  perspective: 1000px;
+  perspective-origin: center center;
+  transform-style: preserve-3d;
+}
+
+.orbital-layer-3d {
+  transform-style: preserve-3d;
+  will-change: transform;
+  backface-visibility: hidden;
+}
+
+/* Ring rotation classes with varied durations and directions */
+.animate-orbital-outer {
+  animation: orbital-spin-slow-cw 54s linear infinite;
+}
+
+.animate-orbital-mid {
+  animation: orbital-spin-reverse-mid 38s linear infinite;
+}
+
+.animate-orbital-inner {
+  animation: orbital-spin-inner-cw 24s linear infinite;
+}
+
+.animate-orbital-laser {
+  animation: orbital-spin-reverse-mid 46s linear infinite;
+}
+
+.animate-core-breathe {
+  animation: core-breathe-subtle 4.5s ease-in-out infinite;
+}
+
+/* Reduced motion preference */
+@media (prefers-reduced-motion: reduce) {
+  .animate-orbital-outer,
+  .animate-orbital-mid,
+  .animate-orbital-inner,
+  .animate-orbital-laser {
+    animation-duration: 180s !important;
+  }
+  .animate-core-breathe {
+    animation: none !important;
+  }
+}
