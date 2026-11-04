@@ -40,6 +40,16 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
+  /* Cybernetic Hourglass Custom Cursor on fine-pointer desktop viewports */
+  @media (pointer: fine) and (min-width: 768px) {
+    body, a, button, [role="button"], .cursor-pointer {
+      cursor: none !important;
+    }
+    input, textarea {
+      cursor: text !important;
+    }
+  }
+
   h1, h2, h3, h4, h5, h6 {
     font-family: 'Space Grotesk', system-ui, -apple-system, sans-serif;
     letter-spacing: -0.02em;

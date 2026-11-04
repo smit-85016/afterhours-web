@@ -20,6 +20,8 @@ export const TheAfterhoursCore: React.FC<TheAfterhoursCoreProps> = ({
   const midRingRef = useRef<HTMLDivElement>(null);
   const innerRingRef = useRef<HTMLDivElement>(null);
   const coreRef = useRef<HTMLDivElement>(null);
+  const cachedRectRef = useRef<DOMRect | null>(null);
+  const wakeParallaxRef = useRef<(() => void) | null>(null);
 
   // Mutable reference to trigger canvas ripples without React state churn
   const triggerRippleRef = useRef<((type?: RippleColorType) => void) | null>(null);
@@ -56,19 +58,36 @@ export const TheAfterhoursCore: React.FC<TheAfterhoursCoreProps> = ({
   }, []);
 
   // =========================================================
-  // ANIMATION ONE: 3D PARALLAX RAF LERP LOOP
+  // ANIMATION ONE: 3D PARALLAX RAF LERP LOOP (Zero Mobile Stutter)
   // =========================================================
   useEffect(() => {
-    let animationFrameId: number;
+    let animationFrameId: number | null = null;
     let isVisible = true;
+    let isLoopRunning = false;
 
     // Pause RAF when element is offscreen
     const container = containerRef.current;
     if (!container) return;
 
+    // Cache geometry without forced layout thrashing on move
+    const updateCachedRect = () => {
+      if (containerRef.current) {
+        cachedRectRef.current = containerRef.current.getBoundingClientRect();
+      }
+    };
+    updateCachedRect();
+
+    const resizeObserver = new ResizeObserver(() => {
+      updateCachedRect();
+    });
+    resizeObserver.observe(container);
+
     const observer = new IntersectionObserver(
       ([entry]) => {
         isVisible = entry.isIntersecting;
+        if (isVisible && !isLoopRunning) {
+          startLoop();
+        }
       },
       { threshold: 0.05 }
     );
@@ -85,8 +104,10 @@ export const TheAfterhoursCore: React.FC<TheAfterhoursCoreProps> = ({
     const lerpFactor = 0.085; // smooth easing
 
     const updateParallax = () => {
-      animationFrameId = requestAnimationFrame(updateParallax);
-      if (!isVisible) return;
+      if (!isVisible) {
+        isLoopRunning = false;
+        return;
+      }
 
       const pointer = pointerRef.current;
 
@@ -119,22 +140,52 @@ export const TheAfterhoursCore: React.FC<TheAfterhoursCoreProps> = ({
       if (coreRef.current) {
         coreRef.current.style.transform = `rotateX(${currentRotX * 0.4}deg) rotateY(${currentRotY * 0.4}deg) translate3d(${-currentTransX * 0.45}px, ${-currentTransY * 0.45}px, 20px)`;
       }
+
+      // If pointer is outside and transforms have settled, sleep the loop to save 100% CPU on mobile
+      const isSettled =
+        Math.abs(currentRotX) < 0.005 &&
+        Math.abs(currentRotY) < 0.005 &&
+        Math.abs(currentTransX) < 0.01 &&
+        Math.abs(currentTransY) < 0.01;
+
+      if (!pointer.isInside && isSettled) {
+        isLoopRunning = false;
+        animationFrameId = null;
+        return;
+      }
+
+      animationFrameId = requestAnimationFrame(updateParallax);
     };
 
-    updateParallax();
+    const startLoop = () => {
+      if (!isLoopRunning) {
+        isLoopRunning = true;
+        if (animationFrameId) cancelAnimationFrame(animationFrameId);
+        animationFrameId = requestAnimationFrame(updateParallax);
+      }
+    };
+
+    wakeParallaxRef.current = startLoop;
+    startLoop();
 
     return () => {
-      cancelAnimationFrame(animationFrameId);
+      if (animationFrameId) cancelAnimationFrame(animationFrameId);
       observer.disconnect();
+      resizeObserver.disconnect();
+      wakeParallaxRef.current = null;
     };
   }, [isReducedMotion]);
 
   // =========================================================
-  // POINTER TRACKING LOGIC (Zero state churn during movement)
+  // POINTER TRACKING LOGIC (Zero Layout Thrashing on Move)
   // =========================================================
   const updatePointerCoords = useCallback((clientX: number, clientY: number) => {
-    if (!containerRef.current) return;
-    const rect = containerRef.current.getBoundingClientRect();
+    let rect = cachedRectRef.current;
+    if (!rect) {
+      if (!containerRef.current) return;
+      rect = containerRef.current.getBoundingClientRect();
+      cachedRectRef.current = rect;
+    }
 
     const localX = clientX - rect.left;
     const localY = clientY - rect.top;
@@ -168,9 +219,14 @@ export const TheAfterhoursCore: React.FC<TheAfterhoursCoreProps> = ({
     if (nearCore !== isNearCore) {
       setIsNearCore(nearCore);
     }
+
+    wakeParallaxRef.current?.();
   }, [isNearCore]);
 
   const handlePointerEnter = (e: React.PointerEvent) => {
+    if (containerRef.current) {
+      cachedRectRef.current = containerRef.current.getBoundingClientRect();
+    }
     setIsPointerInside(true);
     updatePointerCoords(e.clientX, e.clientY);
   };
@@ -190,6 +246,7 @@ export const TheAfterhoursCore: React.FC<TheAfterhoursCoreProps> = ({
       isNearCore: false,
       distanceFromCenter: 9999,
     };
+    wakeParallaxRef.current?.();
   };
 
   // Touch Support (Passive so page scrolling isn't interrupted)
@@ -200,6 +257,9 @@ export const TheAfterhoursCore: React.FC<TheAfterhoursCoreProps> = ({
   };
 
   const handleTouchStart = (e: React.TouchEvent) => {
+    if (containerRef.current) {
+      cachedRectRef.current = containerRef.current.getBoundingClientRect();
+    }
     setIsPointerInside(true);
     if (e.touches && e.touches[0]) {
       updatePointerCoords(e.touches[0].clientX, e.touches[0].clientY);

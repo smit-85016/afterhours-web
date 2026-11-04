@@ -29,11 +29,17 @@ export const EnergyCanvas: React.FC<EnergyCanvasProps> = ({
 
     let animationFrameId: number;
     let isVisible = true;
+    let isScrolling = false;
+    let scrollTimeout: number | null = null;
     let width = 0;
     let height = 0;
     let centerX = 0;
     let centerY = 0;
     let dpr = 1;
+
+    // Detect touch / mobile screen for fill-rate and blur optimization
+    const isMobile = window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768;
+    const allowShadow = !isMobile;
 
     // Viewport Visibility Observer to eliminate offscreen CPU/GPU load
     const observer = new IntersectionObserver(
@@ -44,10 +50,20 @@ export const EnergyCanvas: React.FC<EnergyCanvasProps> = ({
     );
     observer.observe(canvas);
 
+    // Passive scroll listener: pause canvas repaint during active scrolling to guarantee 60 FPS
+    const handleScroll = () => {
+      isScrolling = true;
+      if (scrollTimeout) clearTimeout(scrollTimeout);
+      scrollTimeout = window.setTimeout(() => {
+        isScrolling = false;
+      }, 120);
+    };
+    window.addEventListener('scroll', handleScroll, { passive: true });
+
     const updateDimensions = () => {
       if (!canvas) return;
       const rect = canvas.getBoundingClientRect();
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = isMobile ? 1 : Math.min(window.devicePixelRatio || 1, 2);
       width = rect.width;
       height = rect.height;
       centerX = width / 2;
@@ -62,7 +78,7 @@ export const EnergyCanvas: React.FC<EnergyCanvasProps> = ({
     // =========================================================
     // 1. PARTICLES SYSTEM
     // =========================================================
-    const particlesCount = isReducedMotion ? 24 : 44;
+    const particlesCount = isMobile ? 18 : isReducedMotion ? 24 : 44;
     const particles: CoreParticle[] = [];
 
     for (let i = 0; i < particlesCount; i++) {
@@ -140,7 +156,7 @@ export const EnergyCanvas: React.FC<EnergyCanvasProps> = ({
     // =========================================================
     const render = () => {
       animationFrameId = requestAnimationFrame(render);
-      if (!isVisible || width === 0 || height === 0) return;
+      if (!isVisible || width === 0 || height === 0 || isScrolling) return;
 
       const pointer = pointerRef.current;
       const now = Date.now();
@@ -193,21 +209,27 @@ export const EnergyCanvas: React.FC<EnergyCanvasProps> = ({
         ctx.beginPath();
         ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
 
-        // Pick glowing stroke gradient / colors
+        // Pick glowing stroke gradient / colors (Optimized: zero shadowBlur on mobile)
         if (r.colorType === 'resonance') {
           ctx.strokeStyle = `rgba(232, 62, 202, ${r.opacity})`;
-          ctx.shadowColor = `rgba(232, 62, 202, ${r.opacity * 0.8})`;
-          ctx.shadowBlur = 16 * (1 - clampedProgress) + 6;
+          if (allowShadow) {
+            ctx.shadowColor = `rgba(232, 62, 202, ${r.opacity * 0.8})`;
+            ctx.shadowBlur = 16 * (1 - clampedProgress) + 6;
+          }
           ctx.lineWidth = r.lineWidth * (1 - clampedProgress * 0.3);
         } else if (r.colorType === 'magenta') {
           ctx.strokeStyle = `rgba(232, 62, 202, ${r.opacity})`;
-          ctx.shadowColor = `rgba(232, 62, 202, ${r.opacity * 0.6})`;
-          ctx.shadowBlur = 12 * (1 - clampedProgress) + 4;
+          if (allowShadow) {
+            ctx.shadowColor = `rgba(232, 62, 202, ${r.opacity * 0.6})`;
+            ctx.shadowBlur = 12 * (1 - clampedProgress) + 4;
+          }
           ctx.lineWidth = r.lineWidth;
         } else if (r.colorType === 'violet') {
           ctx.strokeStyle = `rgba(139, 92, 246, ${r.opacity})`;
-          ctx.shadowColor = `rgba(139, 92, 246, ${r.opacity * 0.6})`;
-          ctx.shadowBlur = 10 * (1 - clampedProgress) + 4;
+          if (allowShadow) {
+            ctx.shadowColor = `rgba(139, 92, 246, ${r.opacity * 0.6})`;
+            ctx.shadowBlur = 10 * (1 - clampedProgress) + 4;
+          }
           ctx.lineWidth = r.lineWidth;
         } else {
           // Hybrid Violet-Magenta wave
@@ -216,8 +238,10 @@ export const EnergyCanvas: React.FC<EnergyCanvasProps> = ({
           waveGrad.addColorStop(0.5, `rgba(232, 62, 202, ${r.opacity})`);
           waveGrad.addColorStop(1, `rgba(168, 85, 247, ${r.opacity * 0.7})`);
           ctx.strokeStyle = waveGrad;
-          ctx.shadowColor = `rgba(232, 62, 202, ${r.opacity * 0.6})`;
-          ctx.shadowBlur = 12 * (1 - clampedProgress) + 4;
+          if (allowShadow) {
+            ctx.shadowColor = `rgba(232, 62, 202, ${r.opacity * 0.6})`;
+            ctx.shadowBlur = 12 * (1 - clampedProgress) + 4;
+          }
           ctx.lineWidth = r.lineWidth;
         }
 
@@ -264,8 +288,10 @@ export const EnergyCanvas: React.FC<EnergyCanvasProps> = ({
 
         ctx.lineWidth = 3.5;
         ctx.strokeStyle = 'rgba(232, 62, 202, 0.4)';
-        ctx.shadowColor = 'rgba(232, 62, 202, 0.8)';
-        ctx.shadowBlur = 14;
+        if (allowShadow) {
+          ctx.shadowColor = 'rgba(232, 62, 202, 0.8)';
+          ctx.shadowBlur = 14;
+        }
         ctx.stroke();
 
         // Individual glowing nodes
@@ -277,8 +303,10 @@ export const EnergyCanvas: React.FC<EnergyCanvasProps> = ({
           ctx.beginPath();
           ctx.arc(node.x, node.y, currentRadius, 0, Math.PI * 2);
           ctx.fillStyle = `rgba(${node.hue}, ${currentOpacity})`;
-          ctx.shadowColor = `rgba(${node.hue}, 0.8)`;
-          ctx.shadowBlur = 12 * ratio;
+          if (allowShadow) {
+            ctx.shadowColor = `rgba(${node.hue}, 0.8)`;
+            ctx.shadowBlur = 12 * ratio;
+          }
           ctx.fill();
 
           // Small bright spark on top recent nodes
@@ -342,7 +370,7 @@ export const EnergyCanvas: React.FC<EnergyCanvasProps> = ({
         ctx.arc(p.x, p.y, finalSize, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(${p.color}, ${finalOpacity})`;
 
-        if (illumination > 0.2) {
+        if (allowShadow && illumination > 0.2) {
           ctx.shadowColor = `rgba(${p.color}, 0.9)`;
           ctx.shadowBlur = 8;
         } else {
@@ -360,6 +388,8 @@ export const EnergyCanvas: React.FC<EnergyCanvasProps> = ({
     return () => {
       cancelAnimationFrame(animationFrameId);
       window.removeEventListener('resize', updateDimensions);
+      window.removeEventListener('scroll', handleScroll);
+      if (scrollTimeout) clearTimeout(scrollTimeout);
       observer.disconnect();
       if (onTriggerRippleRef) {
         onTriggerRippleRef.current = null;

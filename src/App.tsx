@@ -11,6 +11,7 @@ import { AuthView } from '@/views/AuthView';
 import { OnboardingView } from '@/views/OnboardingView';
 import { Spinner } from '@/components/feedback/Spinner';
 import { Logo } from '@/components/navigation/Logo';
+import { HourglassCursor } from '@/components/common/HourglassCursor';
 import { PrimaryNavTab, AuthScreen } from '@/types';
 
 export const App: React.FC = () => {
@@ -127,6 +128,7 @@ export const App: React.FC = () => {
   if (isLoading) {
     return (
       <div className="min-h-screen bg-ah-bg flex flex-col items-center justify-center p-4 bg-ambient-grid">
+        <HourglassCursor />
         <Logo size="lg" />
         <div className="mt-6 flex items-center gap-2.5 text-xs font-mono text-ah-lavender">
           <Spinner size="sm" />
@@ -136,41 +138,7 @@ export const App: React.FC = () => {
     );
   }
 
-  // 1. Landing Page
-  if (viewMode === 'landing') {
-    return (
-      <LandingPageView
-        onEnterApp={handleEnterApp}
-        onOpenAuth={handleOpenSignIn}
-      />
-    );
-  }
-
-  // 2. Authentication View
-  if (viewMode === 'auth') {
-    return (
-      <AuthView
-        initialScreen={authInitialScreen}
-        onAuthSuccess={handleAuthSuccess}
-        onBackToHome={() => {
-          setViewMode('landing');
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
-      />
-    );
-  }
-
-  // 3. Onboarding Flow (Protected: only for authenticated accounts completing onboarding)
-  if (viewMode === 'onboarding') {
-    return (
-      <OnboardingView
-        onComplete={handleOnboardingComplete}
-        onExit={handleOnboardingComplete}
-      />
-    );
-  }
-
-  // 4. Main Protected Application Shell
+  // Active view router within Protected App Shell
   const renderActiveView = () => {
     switch (activeTab) {
       case 'home':
@@ -216,19 +184,49 @@ export const App: React.FC = () => {
   };
 
   return (
-    <AppShell
-      activeTab={activeTab}
-      onSelectTab={handleSelectTab}
-      searchQuery={searchQuery}
-      onSearchChange={setSearchQuery}
-      onLogoClick={() => {
-        setViewMode('landing');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      }}
-      onSignOut={handleSignOut}
-    >
-      {renderActiveView()}
-    </AppShell>
+    <>
+      <HourglassCursor />
+      {viewMode === 'landing' && (
+        <LandingPageView
+          onEnterApp={handleEnterApp}
+          onOpenAuth={handleOpenSignIn}
+        />
+      )}
+
+      {viewMode === 'auth' && (
+        <AuthView
+          initialScreen={authInitialScreen}
+          onAuthSuccess={handleAuthSuccess}
+          onBackToHome={() => {
+            setViewMode('landing');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+        />
+      )}
+
+      {viewMode === 'onboarding' && (
+        <OnboardingView
+          onComplete={handleOnboardingComplete}
+          onExit={handleOnboardingComplete}
+        />
+      )}
+
+      {viewMode === 'app' && (
+        <AppShell
+          activeTab={activeTab}
+          onSelectTab={handleSelectTab}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          onLogoClick={() => {
+            setViewMode('landing');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onSignOut={handleSignOut}
+        >
+          {renderActiveView()}
+        </AppShell>
+      )}
+    </>
   );
 };
 
